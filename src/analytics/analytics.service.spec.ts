@@ -1,5 +1,6 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
+import { RedisCacheService } from '../cache';
 import {
   GoldClubTransferRoi,
   GoldSuperSubs,
@@ -100,6 +101,10 @@ describe('AnalyticsService', () => {
   let appearanceModelMock: ReturnType<typeof createCountModelMock>;
   let playerModelMock: ReturnType<typeof createCountModelMock>;
   let transferModelMock: ReturnType<typeof createCountModelMock>;
+  let cacheServiceMock: {
+    buildKey: jest.Mock;
+    getOrSet: jest.Mock;
+  };
 
   beforeEach(async () => {
     clubRoiModelMock = createPaginatedModelMock(mockClubRoi);
@@ -109,6 +114,17 @@ describe('AnalyticsService', () => {
     appearanceModelMock = createCountModelMock(125000);
     playerModelMock = createCountModelMock(5400);
     transferModelMock = createCountModelMock(18200);
+    cacheServiceMock = {
+      buildKey: jest.fn((prefix: string, params?: Record<string, any>) => {
+        const entries = Object.entries(params || {})
+          .filter(([, v]) => v !== undefined && v !== null && v !== '')
+          .sort(([a], [b]) => a.localeCompare(b));
+        return entries.length
+          ? `${prefix}${entries.map(([k, v]) => `${k}=${v}`).join('&')}`
+          : `${prefix}default`;
+      }),
+      getOrSet: jest.fn((_key: string, fetcher: () => Promise<any>) => fetcher()),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -140,6 +156,10 @@ describe('AnalyticsService', () => {
         {
           provide: getModelToken(SilverTransfer.name),
           useValue: transferModelMock,
+        },
+        {
+          provide: RedisCacheService,
+          useValue: cacheServiceMock,
         },
       ],
     }).compile();
@@ -272,5 +292,15 @@ describe('AnalyticsService', () => {
       club_id: 418,
     });
     expect(result.data).toEqual([mockSuperSub]);
+  });
+
+  it('should return cached payload without querying MongoDB on cache hit', async () => {
+    const cachedResponse = { data: [mockClubRoi], meta: { total: 1, page: 1, limit: 20, totalPages: 1 } };
+    cacheServiceMock.getOrSet.mockResolvedValueOnce(cachedResponse);
+
+    const result = await service.getClubRoi({ season: 2024 });
+
+    expect(result).toEqual(cachedResponse);
+    expect(clubRoiModelMock.find).not.toHaveBeenCalled();
   });
 });
