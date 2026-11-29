@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { CACHE_PREFIXES, RedisCacheService } from '../cache';
 import {
   SilverPlayer,
   SilverPlayerDocument,
@@ -18,76 +19,87 @@ export class PlayersService {
   constructor(
     @InjectModel(SilverPlayer.name)
     private readonly playerModel: Model<SilverPlayerDocument>,
+    private readonly cacheService: RedisCacheService,
   ) {}
 
-  // Get paginated players with optional filters
+  // Get paginated players with optional filters (cached in Redis)
   async findAll(query: PlayerQueryDto) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
-    const skip = (page - 1) * limit;
+    const key = this.cacheService.buildKey(CACHE_PREFIXES.PLAYERS, query);
 
-    const filter: any = {};
+    return this.cacheService.getOrSet(key, async () => {
+      const page = query.page || 1;
+      const limit = query.limit || 20;
+      const skip = (page - 1) * limit;
 
-    if (query.name) {
-      filter.player_name = { $regex: query.name, $options: 'i' };
-    }
-    if (query.position) {
-      filter.position = query.position;
-    }
-    if (query.nationality) {
-      filter.nationality = query.nationality;
-    }
-    if (query.club_id) {
-      filter['current_club.club_id'] = query.club_id;
-    }
-    if (query.competition_id) {
-      filter.competition_id = query.competition_id;
-    }
-    if (query.season) {
-      filter.season = query.season;
-    }
+      const filter: any = {};
 
-    const data = await this.playerModel
-      .find(filter)
-      .sort({ current_market_value_eur: -1 })
-      .skip(skip)
-      .limit(limit)
-      .exec();
+      if (query.name) {
+        filter.player_name = { $regex: query.name, $options: 'i' };
+      }
+      if (query.position) {
+        filter.position = query.position;
+      }
+      if (query.nationality) {
+        filter.nationality = query.nationality;
+      }
+      if (query.club_id) {
+        filter['current_club.club_id'] = query.club_id;
+      }
+      if (query.competition_id) {
+        filter.competition_id = query.competition_id;
+      }
+      if (query.season) {
+        filter.season = query.season;
+      }
 
-    const total = await this.playerModel.countDocuments(filter).exec();
+      const data = await this.playerModel
+        .find(filter)
+        .sort({ current_market_value_eur: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec();
 
-    return {
-      data,
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
+      const total = await this.playerModel.countDocuments(filter).exec();
+
+      return {
+        data,
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    });
   }
 
-  // Get one player by player_id
+  // Get one player by player_id (cached in Redis)
   async findOne(playerId: number) {
-    const player = await this.playerModel
-      .findOne({ player_id: playerId })
-      .exec();
+    const key = `${CACHE_PREFIXES.PLAYERS}id:${playerId}`;
 
-    if (!player) {
-      throw new NotFoundException(`Player #${playerId} not found`);
-    }
+    return this.cacheService.getOrSet(key, async () => {
+      const player = await this.playerModel
+        .findOne({ player_id: playerId })
+        .exec();
 
-    return player;
+      if (!player) {
+        throw new NotFoundException(`Player #${playerId} not found`);
+      }
+
+      return player;
+    });
   }
 
-  // Create a new player
+  // Create a new player and purge player + analytics caches
   async create(dto: CreatePlayerDto) {
     try {
       const player = new this.playerModel({
         ...dto,
         ingested_at: new Date(),
       });
-      return await player.save();
+      const saved = await player.save();
+      await this.cacheService.invalidateDomainCaches('players');
+      return saved;
     } catch (err: any) {
       if (err?.code === 11000) {
         throw new ConflictException(`Player #${dto.player_id} already exists`);
@@ -96,7 +108,7 @@ export class PlayersService {
     }
   }
 
-  // Update a player by player_id
+  // Update a player by player_id and purge player + analytics caches
   async update(playerId: number, dto: UpdatePlayerDto) {
     const updated = await this.playerModel
       .findOneAndUpdate({ player_id: playerId }, dto, { new: true })
@@ -106,10 +118,11 @@ export class PlayersService {
       throw new NotFoundException(`Player #${playerId} not found`);
     }
 
+    await this.cacheService.invalidateDomainCaches('players');
     return updated;
   }
 
-  // Delete a player by player_id
+  // Delete a player by player_id and purge player + analytics caches
   async remove(playerId: number) {
     const deleted = await this.playerModel
       .findOneAndDelete({ player_id: playerId })
@@ -119,6 +132,7 @@ export class PlayersService {
       throw new NotFoundException(`Player #${playerId} not found`);
     }
 
+    await this.cacheService.invalidateDomainCaches('players');
     return { deleted: true, player_id: playerId };
   }
 }

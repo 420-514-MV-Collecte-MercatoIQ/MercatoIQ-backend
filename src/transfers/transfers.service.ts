@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
+import { CACHE_PREFIXES, RedisCacheService } from '../cache';
 import {
   SilverTransfer,
   SilverTransferDocument,
@@ -14,83 +15,94 @@ export class TransfersService {
   constructor(
     @InjectModel(SilverTransfer.name)
     private readonly transferModel: Model<SilverTransferDocument>,
+    private readonly cacheService: RedisCacheService,
   ) {}
 
-  // Get paginated transfers with optional filters
+  // Get paginated transfers with optional filters (cached in Redis)
   async findAll(query: TransferQueryDto) {
-    const page = query.page || 1;
-    const limit = query.limit || 20;
-    const skip = (page - 1) * limit;
+    const key = this.cacheService.buildKey(CACHE_PREFIXES.TRANSFERS, query);
 
-    const filter: any = {};
+    return this.cacheService.getOrSet(key, async () => {
+      const page = query.page || 1;
+      const limit = query.limit || 20;
+      const skip = (page - 1) * limit;
 
-    if (query.season) {
-      filter.season = query.season;
-    }
-    if (query.competition_id) {
-      filter.competition_id = query.competition_id;
-    }
-    if (query.position) {
-      filter.position = query.position;
-    }
-    if (query.player_id) {
-      filter.player_id = query.player_id;
-    }
-    if (query.club_id) {
-      filter.$or = [
-        { from_club_id: query.club_id },
-        { to_club_id: query.club_id },
-      ];
-    }
-    if (query.name) {
-      filter.to_club_name = { $regex: query.name, $options: 'i' };
-    }
+      const filter: any = {};
 
-    const data = await this.transferModel
-      .find(filter)
-      .sort({ transfer_date: -1 })
-      .skip(skip)
-      .limit(limit)
-      .exec();
+      if (query.season) {
+        filter.season = query.season;
+      }
+      if (query.competition_id) {
+        filter.competition_id = query.competition_id;
+      }
+      if (query.position) {
+        filter.position = query.position;
+      }
+      if (query.player_id) {
+        filter.player_id = query.player_id;
+      }
+      if (query.club_id) {
+        filter.$or = [
+          { from_club_id: query.club_id },
+          { to_club_id: query.club_id },
+        ];
+      }
+      if (query.name) {
+        filter.to_club_name = { $regex: query.name, $options: 'i' };
+      }
 
-    const total = await this.transferModel.countDocuments(filter).exec();
+      const data = await this.transferModel
+        .find(filter)
+        .sort({ transfer_date: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec();
 
-    return {
-      data,
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
+      const total = await this.transferModel.countDocuments(filter).exec();
+
+      return {
+        data,
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    });
   }
 
-  // Get one transfer by MongoDB _id
+  // Get one transfer by MongoDB _id (cached in Redis)
   async findOne(id: string) {
     if (!isValidObjectId(id)) {
       throw new NotFoundException(`Transfer #${id} not found`);
     }
 
-    const transfer = await this.transferModel.findById(id).exec();
+    const key = `${CACHE_PREFIXES.TRANSFERS}id:${id}`;
 
-    if (!transfer) {
-      throw new NotFoundException(`Transfer #${id} not found`);
-    }
+    return this.cacheService.getOrSet(key, async () => {
+      const transfer = await this.transferModel.findById(id).exec();
 
-    return transfer;
+      if (!transfer) {
+        throw new NotFoundException(`Transfer #${id} not found`);
+      }
+
+      return transfer;
+    });
   }
 
-  // Create a new transfer
+  // Create a new transfer and purge transfer + analytics caches
   async create(dto: CreateTransferDto) {
     const transfer = new this.transferModel({
       ...dto,
       ingested_at: new Date(),
     });
-    return transfer.save();
+    const saved = await transfer.save();
+    await this.cacheService.invalidateDomainCaches('transfers');
+    return saved;
   }
 
-  // Update a transfer by MongoDB _id
+  // Update a transfer by MongoDB _id and purge transfer + analytics caches
   async update(id: string, dto: UpdateTransferDto) {
     if (!isValidObjectId(id)) {
       throw new NotFoundException(`Transfer #${id} not found`);
@@ -104,10 +116,11 @@ export class TransfersService {
       throw new NotFoundException(`Transfer #${id} not found`);
     }
 
+    await this.cacheService.invalidateDomainCaches('transfers');
     return updated;
   }
 
-  // Delete a transfer by MongoDB _id
+  // Delete a transfer by MongoDB _id and purge transfer + analytics caches
   async remove(id: string) {
     if (!isValidObjectId(id)) {
       throw new NotFoundException(`Transfer #${id} not found`);
@@ -119,6 +132,7 @@ export class TransfersService {
       throw new NotFoundException(`Transfer #${id} not found`);
     }
 
+    await this.cacheService.invalidateDomainCaches('transfers');
     return { deleted: true, id };
   }
 }

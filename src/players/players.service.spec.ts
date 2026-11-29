@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
+import { RedisCacheService } from '../cache';
 import { SilverPlayer } from '../database/schemas/silver';
 import { PlayersService } from './players.service';
 
@@ -38,6 +39,12 @@ describe('PlayersService', () => {
     exec: jest.fn().mockResolvedValue(mockPlayer),
   });
 
+  const mockCacheService = {
+    buildKey: jest.fn((prefix: string) => `${prefix}default`),
+    getOrSet: jest.fn((_key: string, fetcher: () => Promise<any>) => fetcher()),
+    invalidateDomainCaches: jest.fn().mockResolvedValue(1),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -47,6 +54,10 @@ describe('PlayersService', () => {
         {
           provide: getModelToken(SilverPlayer.name),
           useValue: mockPlayerModel,
+        },
+        {
+          provide: RedisCacheService,
+          useValue: mockCacheService,
         },
       ],
     }).compile();
@@ -79,12 +90,15 @@ describe('PlayersService', () => {
     await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
   });
 
-  it('should create a player', async () => {
+  it('should create a player and invalidate players cache', async () => {
     const created = await service.create({
       player_id: 342229,
       player_name: 'Kylian Mbappé',
     });
     expect(created.player_id).toBe(342229);
+    expect(mockCacheService.invalidateDomainCaches).toHaveBeenCalledWith(
+      'players',
+    );
   });
 
   it('should throw ConflictException on duplicate player_id', async () => {
@@ -94,15 +108,31 @@ describe('PlayersService', () => {
     await expect(
       service.create({ player_id: 342229, player_name: 'Kylian Mbappé' }),
     ).rejects.toThrow(ConflictException);
+    expect(mockCacheService.invalidateDomainCaches).not.toHaveBeenCalled();
   });
 
-  it('should update a player', async () => {
+  it('should update a player and invalidate players cache', async () => {
     const updated = await service.update(342229, { position: 'Attack' });
     expect(updated).toEqual(mockPlayer);
+    expect(mockCacheService.invalidateDomainCaches).toHaveBeenCalledWith(
+      'players',
+    );
   });
 
-  it('should delete a player', async () => {
+  it('should delete a player and invalidate players cache', async () => {
     const res = await service.remove(342229);
     expect(res).toEqual({ deleted: true, player_id: 342229 });
+    expect(mockCacheService.invalidateDomainCaches).toHaveBeenCalledWith(
+      'players',
+    );
+  });
+
+  it('should return cached players without hitting DB on cache hit', async () => {
+    const cached = { data: [mockPlayer], meta: { total: 1, page: 1, limit: 20, totalPages: 1 } };
+    mockCacheService.getOrSet.mockResolvedValueOnce(cached);
+
+    const res = await service.findAll({ page: 1, limit: 20 });
+    expect(res).toEqual(cached);
+    expect(mockPlayerModel.find).not.toHaveBeenCalled();
   });
 });
