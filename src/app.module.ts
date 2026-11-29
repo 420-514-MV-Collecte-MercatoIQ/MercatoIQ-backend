@@ -1,7 +1,8 @@
-import { Module } from "@nestjs/common";
+import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { MongooseModule } from "@nestjs/mongoose";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AnalyticsModule } from "./analytics/analytics.module";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
@@ -9,7 +10,10 @@ import { AuthModule } from "./auth/auth.module";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
 import { RolesGuard } from "./auth/guards/roles.guard";
 import { ClubsModule } from "./clubs/clubs.module";
+import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { HttpLoggerMiddleware } from "./common/middleware/http-logger.middleware";
 import { getMongooseConfig } from "./config/database.config";
+import { getThrottlerConfig } from "./config/security.config";
 import { DatabaseModule } from "./database/database.module";
 import { PlayersModule } from "./players/players.module";
 import { TransfersModule } from "./transfers/transfers.module";
@@ -20,6 +24,11 @@ import { UsersModule } from "./users/users.module";
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [".env", "../.env"],
+    }),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: getThrottlerConfig,
     }),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
@@ -37,8 +46,14 @@ import { UsersModule } from "./users/users.module";
   controllers: [AppController],
   providers: [
     AppService,
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(HttpLoggerMiddleware).forRoutes("*");
+  }
+}

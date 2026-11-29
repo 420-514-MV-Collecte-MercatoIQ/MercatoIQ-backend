@@ -1,31 +1,15 @@
-import { Logger, ValidationPipe } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
+import { configureApp } from "./app.setup";
+import { SWAGGER_DOCS_PREFIX } from "./config/security.config";
 
 async function bootstrap() {
   const logger = new Logger("Bootstrap");
   const app = await NestFactory.create(AppModule);
-  const configService = app.get(ConfigService);
 
-  const apiPrefix = configService.get<string>("API_PREFIX") || "api/v1";
-  app.setGlobalPrefix(apiPrefix);
-
-  app.enableCors({
-    origin: configService.get<string>("CORS_ORIGIN") || "http://localhost:5173",
-    credentials: true,
-  });
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-
-  const port = configService.get<number>("PORT") || 3000;
+  const { apiPrefix, port } = configureApp(app);
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle("MercatoIQ API")
@@ -57,7 +41,7 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup("api/docs", app, document, {
+  SwaggerModule.setup(SWAGGER_DOCS_PREFIX, app, document, {
     swaggerOptions: {
       persistAuthorization: true,
       filter: true,
@@ -69,7 +53,7 @@ async function bootstrap() {
   await app.listen(port);
   logger.log(`MercatoIQ API active sur http://localhost:${port}/${apiPrefix}`);
   logger.log(
-    `Documentation Swagger disponible sur http://localhost:${port}/api/docs`,
+    `Documentation Swagger disponible sur http://localhost:${port}/${SWAGGER_DOCS_PREFIX}`,
   );
 }
 

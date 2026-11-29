@@ -7,10 +7,13 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { ErrorResponseDto } from "../common/dto/paginated-response.dto";
+import { AUTH_THROTTLE_OPTIONS } from "../config/security.config";
 import { Public } from "./decorators/public.decorator";
 import { AuthResponseDto } from "./dto/auth-response.dto";
 import { LoginDto } from "./dto/login.dto";
@@ -22,6 +25,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle(AUTH_THROTTLE_OPTIONS)
   @Post("register")
   @ApiOperation({
     summary: "Créer un nouveau compte utilisateur",
@@ -41,11 +45,16 @@ export class AuthController {
     description: "Adresse courriel déjà utilisée",
     type: ErrorResponseDto,
   })
+  @ApiTooManyRequestsResponse({
+    description: "Trop de requêtes, veuillez réessayer plus tard",
+    type: ErrorResponseDto,
+  })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE_OPTIONS)
   @Post("login")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -64,6 +73,10 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({
     description: "Identifiants invalides",
+    type: ErrorResponseDto,
+  })
+  @ApiTooManyRequestsResponse({
+    description: "Trop de requêtes, veuillez réessayer plus tard",
     type: ErrorResponseDto,
   })
   login(@Body() dto: LoginDto) {

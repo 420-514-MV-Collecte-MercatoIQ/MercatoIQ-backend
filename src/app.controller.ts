@@ -1,5 +1,6 @@
 import { Controller, Get } from "@nestjs/common";
 import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 import { AppService } from "./app.service";
 import { Public } from "./auth/decorators/public.decorator";
 import { HealthResponseDto } from "./common/dto/paginated-response.dto";
@@ -10,6 +11,7 @@ export class AppController {
   constructor(private readonly appService: AppService) {}
 
   @Public()
+  @SkipThrottle()
   @Get()
   @ApiOperation({
     summary: "Vérifie la disponibilité du serveur MercatoIQ",
