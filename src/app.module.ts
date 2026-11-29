@@ -9,6 +9,7 @@ import { AppService } from "./app.service";
 import { AuthModule } from "./auth/auth.module";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
 import { RolesGuard } from "./auth/guards/roles.guard";
+import { RedisCacheModule } from "./cache/redis-cache.module";
 import { ClubsModule } from "./clubs/clubs.module";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { HttpLoggerMiddleware } from "./common/middleware/http-logger.middleware";
@@ -36,6 +37,7 @@ import { UsersModule } from "./users/users.module";
       useFactory: getMongooseConfig,
     }),
     DatabaseModule,
+    RedisCacheModule,
     UsersModule,
     AuthModule,
     PlayersModule,
