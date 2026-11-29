@@ -35,6 +35,18 @@ export class ErrorResponseDto {
 
   @ApiPropertyOptional({ example: "Bad Request", description: "Libellé HTTP" })
   error?: string;
+
+  @ApiPropertyOptional({
+    example: "/api/v1/auth/login",
+    description: "Chemin de la requête (sans paramètres de requête)",
+  })
+  path?: string;
+
+  @ApiPropertyOptional({
+    example: "2026-11-29T13:40:00.000Z",
+    description: "Horodatage ISO-8601 de l’erreur",
+  })
+  timestamp?: string;
 }
 
 export class HealthResponseDto {
