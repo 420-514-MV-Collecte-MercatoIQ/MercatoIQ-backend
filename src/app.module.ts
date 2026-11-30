@@ -16,6 +16,7 @@ import { HttpLoggerMiddleware } from "./common/middleware/http-logger.middleware
 import { getMongooseConfig } from "./config/database.config";
 import { getThrottlerConfig } from "./config/security.config";
 import { DatabaseModule } from "./database/database.module";
+import { PipelineModule } from "./pipeline/pipeline.module";
 import { PlayersModule } from "./players/players.module";
 import { TransfersModule } from "./transfers/transfers.module";
 import { UsersModule } from "./users/users.module";
@@ -38,6 +39,7 @@ import { UsersModule } from "./users/users.module";
     }),
     DatabaseModule,
     RedisCacheModule,
+    PipelineModule,
     UsersModule,
     AuthModule,
     PlayersModule,
