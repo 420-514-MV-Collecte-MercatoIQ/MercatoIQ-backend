@@ -28,6 +28,7 @@ import {
 } from '../common/dto/paginated-response.dto';
 import { SilverPlayer } from '../database/schemas/silver/silver-player.schema';
 import { CreatePlayerDto } from './dto/create-player.dto';
+import { PlayerImageResponseDto } from './dto/player-image-response.dto';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import { UpdatePlayerDto } from './dto/update-player.dto';
 import { PlayersService } from './players.service';
@@ -58,6 +59,34 @@ export class PlayersController {
   })
   findAll(@Query() query: PlayerQueryDto) {
     return this.playersService.findAll(query);
+  }
+
+  @Get(':id/image')
+  @ApiOperation({
+    summary: 'Récupère le portrait Wikipedia du joueur (avec cache Redis)',
+    description:
+      'Interroge Wikipedia REST API v1 avec repli MediaWiki et mise en cache Redis non bloquante.',
+  })
+  @ApiParam({
+    name: 'id',
+    type: Number,
+    example: 342229,
+    description: 'Identifiant unique Transfermarkt du joueur',
+  })
+  @ApiOkResponse({
+    description: 'URL du portrait ou repli nul non bloquant',
+    type: PlayerImageResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Identifiant numérique invalide',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({
+    description: 'Joueur introuvable',
+    type: ErrorResponseDto,
+  })
+  getPlayerImage(@Param('id', ParseIntPipe) id: number) {
+    return this.playersService.getPlayerImage(id);
   }
 
   @Get(':id')
