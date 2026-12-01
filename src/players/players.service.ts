@@ -11,8 +11,17 @@ import {
   SilverPlayerDocument,
 } from '../database/schemas/silver';
 import { CreatePlayerDto } from './dto/create-player.dto';
+import { PlayerImageResponseDto } from './dto/player-image-response.dto';
 import { PlayerQueryDto } from './dto/player-query.dto';
 import { UpdatePlayerDto } from './dto/update-player.dto';
+import {
+  emptyPlayerPortrait,
+  PlayerPortraitService,
+} from './player-portrait.service';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 @Injectable()
 export class PlayersService {
@@ -20,6 +29,7 @@ export class PlayersService {
     @InjectModel(SilverPlayer.name)
     private readonly playerModel: Model<SilverPlayerDocument>,
     private readonly cacheService: RedisCacheService,
+    private readonly portraitService?: PlayerPortraitService,
   ) {}
 
   // Get paginated players with optional filters (cached in Redis)
@@ -34,7 +44,10 @@ export class PlayersService {
       const filter: any = {};
 
       if (query.name) {
-        filter.player_name = { $regex: query.name, $options: 'i' };
+        filter.player_name = {
+          $regex: escapeRegex(query.name.trim()),
+          $options: 'i',
+        };
       }
       if (query.position) {
         filter.position = query.position;
@@ -134,5 +147,14 @@ export class PlayersService {
 
     await this.cacheService.invalidateDomainCaches('players');
     return { deleted: true, player_id: playerId };
+  }
+
+  // Resolve and cache player portrait image via Wikipedia REST API v1
+  async getPlayerImage(playerId: number): Promise<PlayerImageResponseDto> {
+    const player = await this.findOne(playerId);
+    if (!this.portraitService) {
+      return emptyPlayerPortrait(playerId);
+    }
+    return this.portraitService.getPlayerPortrait(playerId, player.player_name);
   }
 }

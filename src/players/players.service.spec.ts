@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RedisCacheService } from '../cache';
 import { SilverPlayer } from '../database/schemas/silver';
+import { PlayerPortraitService } from './player-portrait.service';
 import { PlayersService } from './players.service';
 
 describe('PlayersService', () => {
@@ -45,6 +46,15 @@ describe('PlayersService', () => {
     invalidateDomainCaches: jest.fn().mockResolvedValue(1),
   };
 
+  const mockPortraitService = {
+    getPlayerPortrait: jest.fn().mockResolvedValue({
+      player_id: 342229,
+      image_url: 'https://upload.wikimedia.org/mbappe.jpg',
+      thumbnail_url: 'https://upload.wikimedia.org/mbappe.jpg',
+      wikipedia_url: 'https://en.wikipedia.org/wiki/Kylian_Mbapp%C3%A9',
+    }),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -58,6 +68,10 @@ describe('PlayersService', () => {
         {
           provide: RedisCacheService,
           useValue: mockCacheService,
+        },
+        {
+          provide: PlayerPortraitService,
+          useValue: mockPortraitService,
         },
       ],
     }).compile();
@@ -134,5 +148,14 @@ describe('PlayersService', () => {
     const res = await service.findAll({ page: 1, limit: 20 });
     expect(res).toEqual(cached);
     expect(mockPlayerModel.find).not.toHaveBeenCalled();
+  });
+
+  it('should resolve player portrait via PlayerPortraitService', async () => {
+    const res = await service.getPlayerImage(342229);
+    expect(mockPortraitService.getPlayerPortrait).toHaveBeenCalledWith(
+      342229,
+      'Kylian Mbappé',
+    );
+    expect(res.image_url).toBe('https://upload.wikimedia.org/mbappe.jpg');
   });
 });
