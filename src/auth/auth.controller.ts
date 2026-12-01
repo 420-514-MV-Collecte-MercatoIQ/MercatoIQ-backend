@@ -16,6 +16,7 @@ import { ErrorResponseDto } from "../common/dto/paginated-response.dto";
 import { AUTH_THROTTLE_OPTIONS } from "../config/security.config";
 import { Public } from "./decorators/public.decorator";
 import { AuthResponseDto } from "./dto/auth-response.dto";
+import { GoogleAuthDto } from "./dto/google-auth.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterDto } from "./dto/register.dto";
 
@@ -81,5 +82,35 @@ export class AuthController {
   })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Public()
+  @Throttle(AUTH_THROTTLE_OPTIONS)
+  @Post("google")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Authentifier ou inscrire un utilisateur via Google OAuth",
+    description:
+      "Vérifie l'ID token Google, crée le compte s'il n'existe pas encore (rôle `user`) et retourne un jeton JWT Bearer.",
+  })
+  @ApiBody({ type: GoogleAuthDto })
+  @ApiOkResponse({
+    description: "Authentification Google réussie",
+    type: AuthResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: "Requête malformée",
+    type: ErrorResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: "Jeton Google invalide ou non vérifié",
+    type: ErrorResponseDto,
+  })
+  @ApiTooManyRequestsResponse({
+    description: "Trop de requêtes, veuillez réessayer plus tard",
+    type: ErrorResponseDto,
+  })
+  loginWithGoogle(@Body() dto: GoogleAuthDto) {
+    return this.authService.loginWithGoogle(dto);
   }
 }

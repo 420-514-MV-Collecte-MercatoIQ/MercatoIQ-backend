@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   OnModuleInit,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,12 +12,22 @@ import { randomBytes } from 'crypto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { UsersService } from '../users/users.service';
 import { JwtPayload } from './auth.types';
+import { GoogleAuthDto } from './dto/google-auth.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+
+interface GoogleTokenInfo {
+  aud?: string;
+  email?: string;
+  email_verified?: string | boolean;
+  exp?: string;
+  sub?: string;
+}
 
 @Injectable()
 export class AuthService implements OnModuleInit {
   private readonly saltRounds: number;
+  private readonly googleClientId: string;
   // Valid bcrypt hash used when the email is unknown, so login always
   // spends the same time whether or not the account exists.
   private dummyHash = '';
@@ -28,6 +39,8 @@ export class AuthService implements OnModuleInit {
   ) {
     const rounds = Number(configService.get('BCRYPT_SALT_ROUNDS'));
     this.saltRounds = Number.isInteger(rounds) && rounds >= 4 ? rounds : 10;
+    this.googleClientId =
+      configService.get<string>('GOOGLE_CLIENT_ID')?.trim() ?? '';
   }
 
   async onModuleInit() {
@@ -70,6 +83,58 @@ export class AuthService implements OnModuleInit {
     }
 
     return this.buildAuthResponse(user);
+  }
+
+  async loginWithGoogle(dto: GoogleAuthDto) {
+    if (!this.googleClientId) {
+      throw new ServiceUnavailableException(
+        'Google authentication is not configured on the server',
+      );
+    }
+
+    const tokenInfo = await this.verifyGoogleIdToken(dto.id_token);
+    const email = tokenInfo.email?.toLowerCase().trim();
+    const isEmailVerified =
+      tokenInfo.email_verified === true || tokenInfo.email_verified === 'true';
+
+    if (
+      !email ||
+      !isEmailVerified ||
+      tokenInfo.aud !== this.googleClientId
+    ) {
+      throw new UnauthorizedException('Invalid Google credentials');
+    }
+
+    let user = await this.usersService.findByEmail(email);
+    if (!user) {
+      const password_hash = await bcrypt.hash(
+        randomBytes(32).toString('hex'),
+        this.saltRounds,
+      );
+      user = await this.usersService.create({
+        email,
+        password_hash,
+        role: 'user',
+      });
+    }
+
+    return this.buildAuthResponse(user);
+  }
+
+  private async verifyGoogleIdToken(idToken: string): Promise<GoogleTokenInfo> {
+    const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
+    let response: Response;
+    try {
+      response = await fetch(url);
+    } catch {
+      throw new UnauthorizedException('Unable to verify Google token');
+    }
+
+    if (!response.ok) {
+      throw new UnauthorizedException('Invalid Google credentials');
+    }
+
+    return (await response.json()) as GoogleTokenInfo;
   }
 
   private async buildAuthResponse(user: UserDocument) {
