@@ -11,6 +11,12 @@ describe('PlayersController', () => {
     create: jest.fn().mockResolvedValue({ player_id: 342229 }),
     update: jest.fn().mockResolvedValue({ player_id: 342229 }),
     remove: jest.fn().mockResolvedValue({ deleted: true, player_id: 342229 }),
+    getPlayerImage: jest.fn().mockResolvedValue({
+      player_id: 342229,
+      image_url: 'https://upload.wikimedia.org/mbappe.jpg',
+      thumbnail_url: 'https://upload.wikimedia.org/mbappe.jpg',
+      wikipedia_url: null,
+    }),
   };
 
   beforeEach(async () => {
@@ -39,5 +45,8 @@ describe('PlayersController', () => {
 
     await controller.remove(342229);
     expect(mockPlayersService.remove).toHaveBeenCalledWith(342229);
+
+    await controller.getPlayerImage(342229);
+    expect(mockPlayersService.getPlayerImage).toHaveBeenCalledWith(342229);
   });
 });
