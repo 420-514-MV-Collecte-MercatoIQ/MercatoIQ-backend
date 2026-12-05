@@ -26,6 +26,14 @@ export interface PipelineStatus {
   activeRun: ActivePipelineRun | null;
 }
 
+export interface PipelineAcceptedResult {
+  status: "accepted";
+  trigger: PipelineTrigger;
+  layer: PipelineLayer;
+  startedAt: Date;
+  message: string;
+}
+
 export interface PipelineRunResult {
   runId: string | null;
   trigger: PipelineTrigger;

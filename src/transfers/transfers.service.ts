@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import { CACHE_PREFIXES, RedisCacheService } from '../cache';
@@ -6,6 +6,7 @@ import {
   SilverTransfer,
   SilverTransferDocument,
 } from '../database/schemas/silver';
+import { PipelineService } from '../pipeline/pipeline.service';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 import { TransferQueryDto } from './dto/transfer-query.dto';
 import { UpdateTransferDto } from './dto/update-transfer.dto';
@@ -16,6 +17,7 @@ export class TransfersService {
     @InjectModel(SilverTransfer.name)
     private readonly transferModel: Model<SilverTransferDocument>,
     private readonly cacheService: RedisCacheService,
+    @Optional() private readonly pipelineService?: PipelineService,
   ) {}
 
   // Get paginated transfers with optional filters (cached in Redis)
@@ -91,7 +93,7 @@ export class TransfersService {
     });
   }
 
-  // Create a new transfer and purge transfer + analytics caches
+  // Create a new transfer, purge caches, and trigger async incremental Gold refresh
   async create(dto: CreateTransferDto) {
     const transfer = new this.transferModel({
       ...dto,
@@ -99,10 +101,11 @@ export class TransfersService {
     });
     const saved = await transfer.save();
     await this.cacheService.invalidateDomainCaches('transfers');
+    this.pipelineService?.triggerCrudGoldRefresh();
     return saved;
   }
 
-  // Update a transfer by MongoDB _id and purge transfer + analytics caches
+  // Update a transfer by MongoDB _id, purge caches, and trigger async incremental Gold refresh
   async update(id: string, dto: UpdateTransferDto) {
     if (!isValidObjectId(id)) {
       throw new NotFoundException(`Transfer #${id} not found`);
@@ -117,10 +120,11 @@ export class TransfersService {
     }
 
     await this.cacheService.invalidateDomainCaches('transfers');
+    this.pipelineService?.triggerCrudGoldRefresh();
     return updated;
   }
 
-  // Delete a transfer by MongoDB _id and purge transfer + analytics caches
+  // Delete a transfer by MongoDB _id, purge caches, and trigger async incremental Gold refresh
   async remove(id: string) {
     if (!isValidObjectId(id)) {
       throw new NotFoundException(`Transfer #${id} not found`);
@@ -133,6 +137,7 @@ export class TransfersService {
     }
 
     await this.cacheService.invalidateDomainCaches('transfers');
+    this.pipelineService?.triggerCrudGoldRefresh();
     return { deleted: true, id };
   }
 }

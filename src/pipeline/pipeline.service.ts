@@ -4,18 +4,22 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
+  Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/mongoose";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { ChildProcess, spawn } from "child_process";
 import { randomUUID } from "crypto";
 import { Model } from "mongoose";
 import * as path from "path";
+import { CACHE_PREFIXES, RedisCacheService } from "../cache";
 import { getPipelineConfig, PipelineConfig } from "../config/pipeline.config";
 import {
   ActivePipelineRun,
   PIPELINE_LAYERS,
   PIPELINE_TRIGGERS,
+  PipelineAcceptedResult,
   PipelineLayer,
   PipelineRunResult,
   PipelineStatus,
@@ -49,11 +53,14 @@ export class PipelineService implements OnModuleDestroy {
   private isRunning = false;
   private activeRun: ActivePipelineRun | null = null;
   private activeChild: ChildProcess | null = null;
+  private pendingCrudGoldRefresh = false;
+  private isShuttingDown = false;
 
   constructor(
     @InjectModel(PipelineLog.name)
     private readonly pipelineLogModel: Model<PipelineLogDocument>,
     private readonly configService: ConfigService,
+    @Optional() private readonly cacheService?: RedisCacheService,
   ) {}
 
   getStatus(): PipelineStatus {
@@ -71,6 +78,85 @@ export class PipelineService implements OnModuleDestroy {
       .limit(safeLimit)
       .lean<PipelineLog[]>()
       .exec();
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, {
+    name: "daily-mercatoiq-pipeline",
+  })
+  async handleScheduledPipelineRun(): Promise<void> {
+    const config = getPipelineConfig(this.configService);
+    if (!config.cronEnabled || this.isShuttingDown) {
+      return;
+    }
+
+    try {
+      await this.triggerRun("cron", "all");
+    } catch (err: unknown) {
+      if (err instanceof ConflictException) {
+        this.logger.warn(
+          "Skipping scheduled cron pipeline run: another pipeline run is already in progress",
+        );
+        return;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Scheduled cron pipeline run failed unexpectedly: ${msg}`);
+    }
+  }
+
+  startRunAsync(
+    trigger: PipelineTrigger,
+    layer: PipelineLayer = "all",
+    options?: PipelineTriggerOptions,
+  ): PipelineAcceptedResult {
+    this.validateRunArguments(trigger, layer);
+
+    if (this.isRunning) {
+      throw new ConflictException(
+        "A pipeline run is already in progress. Please wait for it to finish.",
+      );
+    }
+
+    // triggerRun acquires the in-memory lock synchronously before its first await
+    const runPromise = this.triggerRun(trigger, layer, options);
+    const startedAt = this.activeRun?.startedAt ?? new Date();
+
+    void runPromise.catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Background pipeline run failed unexpectedly (trigger=${trigger}, layer=${layer}): ${msg}`,
+      );
+    });
+
+    return {
+      status: "accepted",
+      trigger,
+      layer,
+      startedAt,
+      message: `Pipeline run started in background (trigger=${trigger}, layer=${layer})`,
+    };
+  }
+
+  triggerCrudGoldRefresh(): void {
+    if (this.isShuttingDown) {
+      return;
+    }
+
+    if (this.isRunning) {
+      this.pendingCrudGoldRefresh = true;
+      this.logger.log(
+        "Pipeline is currently running; queued one incremental Gold refresh after completion",
+      );
+      return;
+    }
+
+    void this.triggerRun("crud", "gold").catch((err: unknown) => {
+      if (err instanceof ConflictException) {
+        this.pendingCrudGoldRefresh = true;
+        return;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Async CRUD Gold refresh failed unexpectedly: ${msg}`);
+    });
   }
 
   async triggerRun(
@@ -131,6 +217,7 @@ export class PipelineService implements OnModuleDestroy {
         : log?.error_message || failureReason;
 
       if (succeeded) {
+        await this.purgeCachesAfterRun(layer);
         this.logger.log(
           `Pipeline run completed (run_id=${log?.run_id ?? outcome.parsedRunId ?? "unknown"}, trigger=${trigger}, layer=${layer}, duration=${durationMs}ms, records=${recordsProcessed})`,
         );
@@ -160,10 +247,20 @@ export class PipelineService implements OnModuleDestroy {
       this.isRunning = false;
       this.activeRun = null;
       this.activeChild = null;
+
+      if (this.pendingCrudGoldRefresh && !this.isShuttingDown) {
+        this.pendingCrudGoldRefresh = false;
+        setImmediate(() => {
+          this.triggerCrudGoldRefresh();
+        });
+      }
     }
   }
 
   onModuleDestroy(): void {
+    this.isShuttingDown = true;
+    this.pendingCrudGoldRefresh = false;
+
     if (
       this.activeChild &&
       this.activeChild.exitCode === null &&
@@ -173,6 +270,26 @@ export class PipelineService implements OnModuleDestroy {
         `Stopping active pipeline process (pid=${this.activeChild.pid ?? "unknown"}) during shutdown`,
       );
       this.activeChild.kill("SIGTERM");
+    }
+  }
+
+  private async purgeCachesAfterRun(layer: PipelineLayer): Promise<void> {
+    if (!this.cacheService) {
+      return;
+    }
+
+    try {
+      const deleted =
+        layer === "gold"
+          ? await this.cacheService.invalidatePattern(CACHE_PREFIXES.ANALYTICS)
+          : await this.cacheService.invalidateDomainCaches("all");
+
+      this.logger.log(
+        `Purged ${deleted} Redis cache key(s) after pipeline run (layer=${layer})`,
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to purge Redis cache after pipeline run: ${msg}`);
     }
   }
 
@@ -320,17 +437,20 @@ export class PipelineService implements OnModuleDestroy {
         });
       });
 
-      child.on("close", (exitCode: number | null, signal: NodeJS.Signals | null) => {
-        finish({
-          exitCode,
-          signal,
-          stdoutTail,
-          stderrTail,
-          parsedRunId,
-          spawnError: null,
-          timedOut,
-        });
-      });
+      child.on(
+        "close",
+        (exitCode: number | null, signal: NodeJS.Signals | null) => {
+          finish({
+            exitCode,
+            signal,
+            stdoutTail,
+            stderrTail,
+            parsedRunId,
+            spawnError: null,
+            timedOut,
+          });
+        },
+      );
     });
   }
 

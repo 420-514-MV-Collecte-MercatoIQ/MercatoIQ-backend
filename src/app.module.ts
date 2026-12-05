@@ -2,7 +2,9 @@ import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { MongooseModule } from "@nestjs/mongoose";
+import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AdminModule } from "./admin/admin.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
@@ -27,6 +29,7 @@ import { UsersModule } from "./users/users.module";
       isGlobal: true,
       envFilePath: [".env", "../.env"],
     }),
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -40,6 +43,7 @@ import { UsersModule } from "./users/users.module";
     DatabaseModule,
     RedisCacheModule,
     PipelineModule,
+    AdminModule,
     UsersModule,
     AuthModule,
     PlayersModule,

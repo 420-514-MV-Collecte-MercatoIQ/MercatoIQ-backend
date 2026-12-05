@@ -10,6 +10,7 @@ export interface PipelineConfig {
   scriptPath: string;
   timeoutMs: number;
   offlineDefault: boolean;
+  cronEnabled: boolean;
 }
 
 const parsePositiveInt = (
@@ -28,6 +29,9 @@ export const getPipelineConfig = (
     configService.get<string>("PIPELINE_SCRIPT_PATH")?.trim() ||
     DEFAULT_PIPELINE_SCRIPT_PATH;
   const rawOffline = configService.get<string>("PIPELINE_OFFLINE")?.trim();
+  const rawCronEnabled = configService
+    .get<string>("PIPELINE_CRON_ENABLED")
+    ?.trim();
 
   return {
     pythonBin: rawBin || DEFAULT_PYTHON_BIN,
@@ -37,5 +41,6 @@ export const getPipelineConfig = (
       DEFAULT_PIPELINE_TIMEOUT_MS,
     ),
     offlineDefault: rawOffline?.toLowerCase() === "true",
+    cronEnabled: rawCronEnabled?.toLowerCase() !== "false",
   };
 };
