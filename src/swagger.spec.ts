@@ -1,5 +1,7 @@
 import { Test } from "@nestjs/testing";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { AdminController } from "./admin/admin.controller";
+import { AdminService } from "./admin/admin.service";
 import { AnalyticsController } from "./analytics/analytics.controller";
 import { AnalyticsService } from "./analytics/analytics.service";
 import { AppController } from "./app.controller";
@@ -8,6 +10,7 @@ import { AuthController } from "./auth/auth.controller";
 import { AuthService } from "./auth/auth.service";
 import { ClubsController } from "./clubs/clubs.controller";
 import { ClubsService } from "./clubs/clubs.service";
+import { PipelineService } from "./pipeline/pipeline.service";
 import { PlayersController } from "./players/players.controller";
 import { PlayersService } from "./players/players.service";
 import { TransfersController } from "./transfers/transfers.controller";
@@ -23,6 +26,7 @@ describe("Swagger OpenAPI Document", () => {
         TransfersController,
         AnalyticsController,
         ClubsController,
+        AdminController,
       ],
       providers: [
         AppService,
@@ -31,6 +35,8 @@ describe("Swagger OpenAPI Document", () => {
         { provide: TransfersService, useValue: {} },
         { provide: AnalyticsService, useValue: {} },
         { provide: ClubsService, useValue: {} },
+        { provide: PipelineService, useValue: {} },
+        { provide: AdminService, useValue: {} },
       ],
     }).compile();
 
@@ -51,6 +57,7 @@ describe("Swagger OpenAPI Document", () => {
       .addTag("Transfers")
       .addTag("Analytics (Gold)")
       .addTag("Clubs & Competitions")
+      .addTag("Admin & Pipeline")
       .build();
 
     const doc = SwaggerModule.createDocument(app, config);
@@ -71,6 +78,8 @@ describe("Swagger OpenAPI Document", () => {
     expect(doc.paths["/api/v1/competitions"]?.get).toBeDefined();
     expect(doc.paths["/api/v1/clubs"]?.get).toBeDefined();
     expect(doc.paths["/api/v1/clubs/{id}"]?.get).toBeDefined();
+    expect(doc.paths["/api/v1/admin/pipeline/trigger"]?.post).toBeDefined();
+    expect(doc.paths["/api/v1/admin/metrics"]?.get).toBeDefined();
 
     expect(doc.components?.schemas?.LoginDto).toBeDefined();
     expect(doc.components?.schemas?.RegisterDto).toBeDefined();
@@ -93,6 +102,10 @@ describe("Swagger OpenAPI Document", () => {
     expect(doc.components?.schemas?.PaginatedUclVsDomesticResponseDto).toBeDefined();
     expect(doc.components?.schemas?.PaginatedScoutingU23ResponseDto).toBeDefined();
     expect(doc.components?.schemas?.PaginatedSuperSubsResponseDto).toBeDefined();
+    expect(doc.components?.schemas?.TriggerPipelineDto).toBeDefined();
+    expect(doc.components?.schemas?.TriggerPipelineResponseDto).toBeDefined();
+    expect(doc.components?.schemas?.AdminMetricsResponseDto).toBeDefined();
+    expect(doc.components?.schemas?.PipelineLog).toBeDefined();
 
     const expectedOperations: Array<[string, "get" | "post" | "patch" | "delete", string]> = [
       ["/api/v1/health", "get", "200"],
@@ -113,6 +126,8 @@ describe("Swagger OpenAPI Document", () => {
       ["/api/v1/analytics/scouting-u23", "get", "200"],
       ["/api/v1/analytics/ucl-vs-domestic", "get", "200"],
       ["/api/v1/analytics/super-subs", "get", "200"],
+      ["/api/v1/admin/pipeline/trigger", "post", "202"],
+      ["/api/v1/admin/metrics", "get", "200"],
     ];
 
     for (const [path, method, successStatus] of expectedOperations) {
