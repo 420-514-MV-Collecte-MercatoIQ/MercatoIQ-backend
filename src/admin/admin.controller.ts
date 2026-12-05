@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -12,6 +14,7 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -21,6 +24,11 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { ErrorResponseDto } from "../common/dto/paginated-response.dto";
 import { PipelineService } from "../pipeline/pipeline.service";
+import { AdminService } from "./admin.service";
+import {
+  AdminMetricsQueryDto,
+  AdminMetricsResponseDto,
+} from "./dto/admin-metrics.dto";
 import {
   TriggerPipelineDto,
   TriggerPipelineResponseDto,
@@ -40,7 +48,10 @@ import {
 })
 @Controller("admin")
 export class AdminController {
-  constructor(private readonly pipelineService: PipelineService) {}
+  constructor(
+    private readonly pipelineService: PipelineService,
+    private readonly adminService: AdminService,
+  ) {}
 
   @Post("pipeline/trigger")
   @HttpCode(HttpStatus.ACCEPTED)
@@ -76,5 +87,25 @@ export class AdminController {
       started_at: accepted.startedAt.toISOString(),
       message: accepted.message,
     };
+  }
+
+  @Get("metrics")
+  @ApiOperation({
+    summary: "Métriques opérationnelles du pipeline et du cache (Admin)",
+    description:
+      "Retourne les volumes Bronze/Silver/Gold, totalUniqueBronzeObservations, la durée de la dernière exécution, le taux de succès, l’historique récent de pipeline_logs, la répartition par déclencheur (cron/manual/crud) et les statistiques Redis.",
+  })
+  @ApiOkResponse({
+    description: "Métriques opérationnelles agrégées pour la console /admin",
+    type: AdminMetricsResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: "Paramètres de requête invalides",
+    type: ErrorResponseDto,
+  })
+  getMetrics(
+    @Query() query: AdminMetricsQueryDto,
+  ): Promise<AdminMetricsResponseDto> {
+    return this.adminService.getMetrics(query?.limit);
   }
 }
