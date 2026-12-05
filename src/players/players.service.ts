@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -10,6 +11,7 @@ import {
   SilverPlayer,
   SilverPlayerDocument,
 } from '../database/schemas/silver';
+import { PipelineService } from '../pipeline/pipeline.service';
 import { CreatePlayerDto } from './dto/create-player.dto';
 import { PlayerImageResponseDto } from './dto/player-image-response.dto';
 import { PlayerQueryDto } from './dto/player-query.dto';
@@ -29,7 +31,8 @@ export class PlayersService {
     @InjectModel(SilverPlayer.name)
     private readonly playerModel: Model<SilverPlayerDocument>,
     private readonly cacheService: RedisCacheService,
-    private readonly portraitService?: PlayerPortraitService,
+    @Optional() private readonly portraitService?: PlayerPortraitService,
+    @Optional() private readonly pipelineService?: PipelineService,
   ) {}
 
   // Get paginated players with optional filters (cached in Redis)
@@ -103,7 +106,7 @@ export class PlayersService {
     });
   }
 
-  // Create a new player and purge player + analytics caches
+  // Create a new player, purge caches, and trigger async incremental Gold refresh
   async create(dto: CreatePlayerDto) {
     try {
       const player = new this.playerModel({
@@ -112,6 +115,7 @@ export class PlayersService {
       });
       const saved = await player.save();
       await this.cacheService.invalidateDomainCaches('players');
+      this.pipelineService?.triggerCrudGoldRefresh();
       return saved;
     } catch (err: any) {
       if (err?.code === 11000) {
@@ -121,7 +125,7 @@ export class PlayersService {
     }
   }
 
-  // Update a player by player_id and purge player + analytics caches
+  // Update a player by player_id, purge caches, and trigger async incremental Gold refresh
   async update(playerId: number, dto: UpdatePlayerDto) {
     const updated = await this.playerModel
       .findOneAndUpdate({ player_id: playerId }, dto, { new: true })
@@ -132,10 +136,11 @@ export class PlayersService {
     }
 
     await this.cacheService.invalidateDomainCaches('players');
+    this.pipelineService?.triggerCrudGoldRefresh();
     return updated;
   }
 
-  // Delete a player by player_id and purge player + analytics caches
+  // Delete a player by player_id, purge caches, and trigger async incremental Gold refresh
   async remove(playerId: number) {
     const deleted = await this.playerModel
       .findOneAndDelete({ player_id: playerId })
@@ -146,6 +151,7 @@ export class PlayersService {
     }
 
     await this.cacheService.invalidateDomainCaches('players');
+    this.pipelineService?.triggerCrudGoldRefresh();
     return { deleted: true, player_id: playerId };
   }
 
