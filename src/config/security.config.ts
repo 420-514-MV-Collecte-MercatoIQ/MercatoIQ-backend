@@ -29,6 +29,26 @@ export const parsePositiveInt = (
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+export const parseTrustProxy = (
+  rawValue?: string | number | boolean,
+): number | boolean => {
+  if (rawValue === undefined || rawValue === null || rawValue === false) {
+    return false;
+  }
+  if (rawValue === true) {
+    return true;
+  }
+  const normalized = String(rawValue).trim().toLowerCase();
+  if (!normalized || normalized === "false" || normalized === "0") {
+    return false;
+  }
+  if (normalized === "true") {
+    return true;
+  }
+  const hops = Number(normalized);
+  return Number.isInteger(hops) && hops > 0 ? hops : false;
+};
+
 export const parseCorsOrigins = (rawOrigin?: string): string[] => {
   const origins = (rawOrigin ?? "")
     .split(",")

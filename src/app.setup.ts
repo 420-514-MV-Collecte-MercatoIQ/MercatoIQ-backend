@@ -7,6 +7,7 @@ import {
   getCorsOptions,
   getValidationPipeOptions,
   parsePositiveInt,
+  parseTrustProxy,
 } from "./config/security.config";
 
 export interface AppRuntimeConfig {
@@ -23,6 +24,16 @@ export function configureApp(app: INestApplication): AppRuntimeConfig {
     configService.get<string | number>("PORT"),
     DEFAULT_PORT,
   );
+  const trustProxy = parseTrustProxy(
+    configService.get<string | number | boolean>("TRUST_PROXY"),
+  );
+
+  if (trustProxy !== false) {
+    const httpInstance = app.getHttpAdapter?.()?.getInstance?.() as
+      | { set?: (key: string, value: unknown) => void }
+      | undefined;
+    httpInstance?.set?.("trust proxy", trustProxy);
+  }
 
   app.use(createHelmetMiddleware());
   app.setGlobalPrefix(apiPrefix);
