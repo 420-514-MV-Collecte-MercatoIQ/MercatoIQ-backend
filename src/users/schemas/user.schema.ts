@@ -14,6 +14,15 @@ export class User extends Document {
 
   @Prop({ type: String, enum: USER_ROLES, default: "user" })
   role: UserRole;
+
+  @Prop({ trim: true })
+  first_name?: string;
+
+  @Prop({ trim: true })
+  last_name?: string;
+
+  @Prop({ trim: true })
+  organization?: string;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

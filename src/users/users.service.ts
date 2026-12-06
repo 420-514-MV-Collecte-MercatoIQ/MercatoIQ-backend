@@ -4,7 +4,7 @@ import { User, UserDocument } from "./schemas/user.schema";
 import { Model } from "mongoose";
 
 export type CreateUserInput = Pick<User, "email" | "password_hash"> &
-  Partial<Pick<User, "role">>;
+  Partial<Pick<User, "role" | "first_name" | "last_name" | "organization">>;
 
 @Injectable()
 export class UsersService {

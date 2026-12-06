@@ -63,6 +63,11 @@ export class AuthService implements OnModuleInit {
       email,
       password_hash,
       role: 'user', // public signups are never admin
+      ...(dto.first_name?.trim() ? { first_name: dto.first_name.trim() } : {}),
+      ...(dto.last_name?.trim() ? { last_name: dto.last_name.trim() } : {}),
+      ...(dto.organization?.trim()
+        ? { organization: dto.organization.trim() }
+        : {}),
     });
 
     return this.buildAuthResponse(user);
@@ -143,9 +148,22 @@ export class AuthService implements OnModuleInit {
 
     const access_token = await this.jwtService.signAsync(payload);
 
+    const fullName = [user.first_name, user.last_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
     return {
       access_token,
-      user: { id, email: user.email, role: user.role },
+      user: {
+        id,
+        email: user.email,
+        role: user.role,
+        ...(fullName ? { name: fullName } : {}),
+        ...(user.first_name ? { first_name: user.first_name } : {}),
+        ...(user.last_name ? { last_name: user.last_name } : {}),
+        ...(user.organization ? { organization: user.organization } : {}),
+      },
     };
   }
 }
