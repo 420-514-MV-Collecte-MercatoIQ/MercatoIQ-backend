@@ -28,7 +28,7 @@ export class RegisterDto {
   password: string;
 
   @ApiPropertyOptional({
-    example: "Amine",
+    example: "John",
     description: "Prénom de l’utilisateur",
     maxLength: 80,
   })
@@ -38,7 +38,7 @@ export class RegisterDto {
   first_name?: string;
 
   @ApiPropertyOptional({
-    example: "El Ghazi",
+    example: "Doe",
     description: "Nom de famille de l’utilisateur",
     maxLength: 80,
   })
