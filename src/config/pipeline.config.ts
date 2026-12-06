@@ -1,9 +1,24 @@
 import { ConfigService } from "@nestjs/config";
+import * as fs from "fs";
 import * as path from "path";
 
 export const DEFAULT_PYTHON_BIN = "python3";
+export const DOCKER_VENV_PYTHON = "/opt/venv/bin/python";
 export const DEFAULT_PIPELINE_SCRIPT_PATH = "../pipeline/run_pipeline.py";
 export const DEFAULT_PIPELINE_TIMEOUT_MS = 10 * 60 * 1000;
+
+const GENERIC_PYTHON_BINS = new Set(["python", "python3"]);
+
+export const resolvePythonBin = (
+  rawBin?: string,
+  fileExists: (targetPath: string) => boolean = fs.existsSync,
+): string => {
+  const candidate = rawBin?.trim() || DEFAULT_PYTHON_BIN;
+  if (GENERIC_PYTHON_BINS.has(candidate) && fileExists(DOCKER_VENV_PYTHON)) {
+    return DOCKER_VENV_PYTHON;
+  }
+  return candidate;
+};
 
 export interface PipelineConfig {
   pythonBin: string;
@@ -34,7 +49,7 @@ export const getPipelineConfig = (
     ?.trim();
 
   return {
-    pythonBin: rawBin || DEFAULT_PYTHON_BIN,
+    pythonBin: resolvePythonBin(rawBin),
     scriptPath: path.resolve(process.cwd(), rawScriptPath),
     timeoutMs: parsePositiveInt(
       configService.get<string | number>("PIPELINE_TIMEOUT_MS"),

@@ -4,7 +4,9 @@ import {
   DEFAULT_PIPELINE_SCRIPT_PATH,
   DEFAULT_PIPELINE_TIMEOUT_MS,
   DEFAULT_PYTHON_BIN,
+  DOCKER_VENV_PYTHON,
   getPipelineConfig,
+  resolvePythonBin,
 } from "./pipeline.config";
 
 describe("pipeline.config", () => {
@@ -56,5 +58,16 @@ describe("pipeline.config", () => {
       getPipelineConfig(buildConfigService({ PIPELINE_TIMEOUT_MS: "abc" }))
         .timeoutMs,
     ).toBe(DEFAULT_PIPELINE_TIMEOUT_MS);
+  });
+
+  it("prefers Docker venv python when generic python3/python is configured and /opt/venv exists", () => {
+    const venvExists = (p: string) => p === DOCKER_VENV_PYTHON;
+    expect(resolvePythonBin(undefined, venvExists)).toBe(DOCKER_VENV_PYTHON);
+    expect(resolvePythonBin("python3", venvExists)).toBe(DOCKER_VENV_PYTHON);
+    expect(resolvePythonBin("python", venvExists)).toBe(DOCKER_VENV_PYTHON);
+    expect(resolvePythonBin("/custom/venv/bin/python", venvExists)).toBe(
+      "/custom/venv/bin/python",
+    );
+    expect(resolvePythonBin("python3", () => false)).toBe("python3");
   });
 });
