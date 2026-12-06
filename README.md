@@ -78,8 +78,9 @@ Interactive API documentation is served at [`http://localhost:3000/api/docs`](ht
 backend/
 ├── docs/
 │   └── postman/
-│       ├── MercatoIQ.postman_collection.json   # API collection
-│       └── MercatoIQ.postman_environment.json  # Local environment variables
+│       ├── MercatoIQ.postman_collection.json            # API collection
+│       ├── MercatoIQ.postman_environment.json           # Local environment variables
+│       └── MercatoIQ.production.postman_environment.json # Production HTTPS environment template (DEPLOY-03)
 ├── src/
 │   ├── main.ts                                 # Bootstrap (configureApp + Swagger /api/docs)
 │   ├── app.setup.ts                            # Helmet (Swagger CSP), /api/v1 prefix, strict CORS, ValidationPipe
@@ -160,14 +161,17 @@ npm run format      # Format codebase with Prettier
 
 ## 🧪 Postman Route & Data Tests
 
-The Postman collection (`docs/postman/MercatoIQ.postman_collection.json`) and local environment (`docs/postman/MercatoIQ.postman_environment.json`) include automated `pm.test` assertions verifying live HTTP status codes, JWT guard enforcement (`401`/`409`/`404`/`400`), Silver CRUD persistence (using disposable IDs), and Gold analytical data integrity.
+The Postman collection (`docs/postman/MercatoIQ.postman_collection.json`), local environment (`docs/postman/MercatoIQ.postman_environment.json`), and production HTTPS environment template (`docs/postman/MercatoIQ.production.postman_environment.json`) include automated `pm.test` assertions verifying live HTTP status codes, JWT guard enforcement (`401`/`409`/`404`/`400`), Silver CRUD persistence (using disposable IDs), and Gold analytical data integrity.
 
 ```bash
-# Option 1: Postman CLI
+# Option 1: Postman CLI (Local)
 postman collection run docs/postman/MercatoIQ.postman_collection.json -e docs/postman/MercatoIQ.postman_environment.json
 
-# Option 2: npm script (Newman)
+# Option 2: npm script (Newman - Local)
 npm run test:postman
+
+# Option 3: Production HTTPS (after DEPLOY-02 #24 is live; replace base_url)
+npx newman run docs/postman/MercatoIQ.postman_collection.json -e docs/postman/MercatoIQ.production.postman_environment.json --env-var "base_url=https://<your-api-domain>/api/v1"
 ```
 
 ## 🌿 Git Flow
