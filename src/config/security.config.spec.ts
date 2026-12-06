@@ -11,6 +11,7 @@ import {
   isSwaggerDocsPath,
   parseCorsOrigins,
   parsePositiveInt,
+  parseTrustProxy,
 } from "./security.config";
 
 const createConfigService = (values: Record<string, unknown>) =>
@@ -29,6 +30,25 @@ describe("security.config", () => {
       expect(parsePositiveInt("-5", 100)).toBe(100);
       expect(parsePositiveInt("12.5", 100)).toBe(100);
       expect(parsePositiveInt("abc", 100)).toBe(100);
+    });
+  });
+
+  describe("parseTrustProxy", () => {
+    it("returns false when unset, blank, false, 0, or invalid", () => {
+      expect(parseTrustProxy(undefined)).toBe(false);
+      expect(parseTrustProxy(false)).toBe(false);
+      expect(parseTrustProxy("")).toBe(false);
+      expect(parseTrustProxy("false")).toBe(false);
+      expect(parseTrustProxy("0")).toBe(false);
+      expect(parseTrustProxy("-1")).toBe(false);
+      expect(parseTrustProxy("invalid")).toBe(false);
+    });
+
+    it("parses boolean true and positive proxy hop counts", () => {
+      expect(parseTrustProxy(true)).toBe(true);
+      expect(parseTrustProxy("true")).toBe(true);
+      expect(parseTrustProxy("1")).toBe(1);
+      expect(parseTrustProxy(2)).toBe(2);
     });
   });
 

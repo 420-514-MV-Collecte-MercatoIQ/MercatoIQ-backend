@@ -85,6 +85,50 @@ describe("configureApp", () => {
     expect(app.setGlobalPrefix).toHaveBeenCalledWith("api/v1");
   });
 
+  it("enables Express trust proxy when TRUST_PROXY is configured for reverse-proxy hosting", () => {
+    const configService = new ConfigService({
+      TRUST_PROXY: "1",
+    });
+    const setMock = jest.fn();
+
+    const app = {
+      get: jest.fn().mockReturnValue(configService),
+      getHttpAdapter: jest.fn().mockReturnValue({
+        getInstance: () => ({ set: setMock }),
+      }),
+      use: jest.fn(),
+      setGlobalPrefix: jest.fn(),
+      enableCors: jest.fn(),
+      useGlobalPipes: jest.fn(),
+    } as unknown as INestApplication;
+
+    configureApp(app);
+
+    expect(setMock).toHaveBeenCalledWith("trust proxy", 1);
+  });
+
+  it("does not enable Express trust proxy when TRUST_PROXY is omitted or false", () => {
+    const configService = new ConfigService({
+      TRUST_PROXY: "false",
+    });
+    const setMock = jest.fn();
+
+    const app = {
+      get: jest.fn().mockReturnValue(configService),
+      getHttpAdapter: jest.fn().mockReturnValue({
+        getInstance: () => ({ set: setMock }),
+      }),
+      use: jest.fn(),
+      setGlobalPrefix: jest.fn(),
+      enableCors: jest.fn(),
+      useGlobalPipes: jest.fn(),
+    } as unknown as INestApplication;
+
+    configureApp(app);
+
+    expect(setMock).not.toHaveBeenCalled();
+  });
+
   describe("registered Helmet middleware behavior", () => {
     let helmetMiddleware: RequestHandler;
 

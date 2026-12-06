@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
@@ -10,14 +11,25 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   const { apiPrefix, port } = configureApp(app);
+  const configService = app.get(ConfigService);
+  const publicApiUrl = configService
+    .get<string>("PUBLIC_API_URL")
+    ?.trim()
+    .replace(/\/+$/, "");
 
-  const swaggerConfig = new DocumentBuilder()
+  const swaggerBuilder = new DocumentBuilder()
     .setTitle("MercatoIQ API")
     .setDescription(
       "API REST d’intelligence sportive et financière du football européen (Architecture Médaillon Bronze -> Silver -> Gold). Protégée par JWT Bearer Auth, RBAC (user / admin) et validation DTO stricte.",
     )
     .setVersion("1.0")
-    .addServer(`http://localhost:${port}`, "Local Development")
+    .addServer("/", "Current Host");
+
+  if (publicApiUrl) {
+    swaggerBuilder.addServer(publicApiUrl, "Production API");
+  }
+
+  const swaggerConfig = swaggerBuilder
     .addBearerAuth({
       type: "http",
       scheme: "bearer",
@@ -50,10 +62,11 @@ async function bootstrap() {
     },
   });
 
-  await app.listen(port);
-  logger.log(`MercatoIQ API active sur http://localhost:${port}/${apiPrefix}`);
+  await app.listen(port, "0.0.0.0");
+  const baseUrl = publicApiUrl || `http://localhost:${port}`;
+  logger.log(`MercatoIQ API active sur ${baseUrl}/${apiPrefix}`);
   logger.log(
-    `Documentation Swagger disponible sur http://localhost:${port}/${SWAGGER_DOCS_PREFIX}`,
+    `Documentation Swagger disponible sur ${baseUrl}/${SWAGGER_DOCS_PREFIX}`,
   );
 }
 
