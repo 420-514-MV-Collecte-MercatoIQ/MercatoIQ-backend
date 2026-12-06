@@ -170,8 +170,8 @@ postman collection run docs/postman/MercatoIQ.postman_collection.json -e docs/po
 # Option 2: npm script (Newman - Local)
 npm run test:postman
 
-# Option 3: Production HTTPS (after DEPLOY-02 #24 is live; replace base_url)
-npx newman run docs/postman/MercatoIQ.postman_collection.json -e docs/postman/MercatoIQ.production.postman_environment.json --env-var "base_url=https://<your-api-domain>/api/v1"
+# Option 3: Production HTTPS (Render API)
+npx newman run docs/postman/MercatoIQ.postman_collection.json -e docs/postman/MercatoIQ.production.postman_environment.json
 ```
 
 ## 🌿 Git Flow
